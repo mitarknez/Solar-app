@@ -23,10 +23,23 @@ const SolarWidgetLayout = (props: SolarWidgetProps, environment: WidgetEnvironme
 
   const bg = isDark ? '#0B1120' : '#FFFFFF';
   const cardBg = isDark ? '#162038' : '#F1F5F9';
+  const solarBg = props.pvActive ? (isDark ? '#2B2210' : '#FEF3C7') : cardBg;
+  const homeBg = props.loadActive ? (isDark ? '#142440' : '#DBEAFE') : cardBg;
+  const gridBg =
+    props.gridDirection === 'export'
+      ? isDark
+        ? '#0E2D24'
+        : '#D1FAE5'
+      : props.gridDirection === 'import'
+        ? isDark
+          ? '#32181D'
+          : '#FEE2E2'
+        : cardBg;
   const textPrimary = isDark ? '#F8FAFC' : '#0F172A';
   const textSecondary = isDark ? '#94A3B8' : '#475569';
-  const solarColor = isDark ? '#FBBF24' : '#D97706';
-  const homeColor = isDark ? '#60A5FA' : '#2563EB';
+  const mutedFlow = isDark ? '#475569' : '#CBD5E1';
+  const solarColor = props.pvActive ? (isDark ? '#FBBF24' : '#D97706') : textSecondary;
+  const homeColor = props.loadActive ? (isDark ? '#60A5FA' : '#2563EB') : textSecondary;
   const exportColor = isDark ? '#34D399' : '#059669';
   const importColor = isDark ? '#F87171' : '#DC2626';
   const gridColor =
@@ -86,97 +99,109 @@ const SolarWidgetLayout = (props: SolarWidgetProps, environment: WidgetEnvironme
           </Text>
         </HStack>
 
-        <HStack alignment="center" spacing={8}>
+        <HStack alignment="center" spacing={5}>
           <VStack
-            alignment="leading"
+            alignment="center"
             spacing={3}
             modifiers={[
-              padding({ horizontal: 10, vertical: 8 }),
-              frame({ maxWidth: 9999, alignment: 'leading' }),
-              background(cardBg),
-              cornerRadius(12),
+              padding({ horizontal: 8, vertical: 8 }),
+              frame({ maxWidth: 9999, alignment: 'center' }),
+              background(solarBg),
+              cornerRadius(14),
             ]}>
-            <HStack alignment="center" spacing={4}>
-              <Image systemName="sun.max.fill" size={11} color={solarColor} />
-              <Text
-                modifiers={[
-                  font({ size: 11, weight: 'medium' }),
-                  foregroundStyle(textSecondary),
-                  lineLimit(1),
-                ]}>
-                {props.labelSolar}
-              </Text>
-            </HStack>
+            <Image systemName="sun.max.fill" size={18} color={solarColor} />
             <Text
               modifiers={[
-                font({ size: 16, weight: 'bold' }),
+                font({ size: 15, weight: 'bold' }),
                 foregroundStyle(solarColor),
                 monospacedDigit(),
                 lineLimit(1),
               ]}>
               {props.pvPower}
             </Text>
-          </VStack>
-
-          <VStack
-            alignment="leading"
-            spacing={3}
-            modifiers={[
-              padding({ horizontal: 10, vertical: 8 }),
-              frame({ maxWidth: 9999, alignment: 'leading' }),
-              background(cardBg),
-              cornerRadius(12),
-            ]}>
-            <HStack alignment="center" spacing={4}>
-              <Image systemName="house.fill" size={11} color={homeColor} />
-              <Text
-                modifiers={[
-                  font({ size: 11, weight: 'medium' }),
-                  foregroundStyle(textSecondary),
-                  lineLimit(1),
-                ]}>
-                {props.labelHome}
-              </Text>
-            </HStack>
             <Text
               modifiers={[
-                font({ size: 16, weight: 'bold' }),
+                font({ size: 10, weight: 'medium' }),
+                foregroundStyle(textSecondary),
+                lineLimit(1),
+              ]}>
+              {props.labelSolar}
+            </Text>
+          </VStack>
+
+          <Image
+            systemName={props.pvActive ? 'arrow.right' : 'minus'}
+            size={12}
+            color={props.pvActive ? solarColor : mutedFlow}
+          />
+
+          <VStack
+            alignment="center"
+            spacing={3}
+            modifiers={[
+              padding({ horizontal: 8, vertical: 8 }),
+              frame({ maxWidth: 9999, alignment: 'center' }),
+              background(homeBg),
+              cornerRadius(14),
+            ]}>
+            <Image systemName="house.fill" size={18} color={homeColor} />
+            <Text
+              modifiers={[
+                font({ size: 15, weight: 'bold' }),
                 foregroundStyle(homeColor),
                 monospacedDigit(),
                 lineLimit(1),
               ]}>
               {props.loadPower}
             </Text>
-          </VStack>
-
-          <VStack
-            alignment="leading"
-            spacing={3}
-            modifiers={[
-              padding({ horizontal: 10, vertical: 8 }),
-              frame({ maxWidth: 9999, alignment: 'leading' }),
-              background(cardBg),
-              cornerRadius(12),
-            ]}>
-            <HStack alignment="center" spacing={4}>
-              <Image systemName="bolt.fill" size={11} color={gridColor} />
-              <Text
-                modifiers={[
-                  font({ size: 11, weight: 'medium' }),
-                  foregroundStyle(textSecondary),
-                  lineLimit(1),
-                ]}>
-                {props.labelGrid}
-              </Text>
-            </HStack>
             <Text
               modifiers={[
-                font({ size: 16, weight: 'bold' }),
+                font({ size: 10, weight: 'medium' }),
+                foregroundStyle(textSecondary),
+                lineLimit(1),
+              ]}>
+              {props.labelHome}
+            </Text>
+          </VStack>
+
+          <Image
+            systemName={
+              props.gridDirection === 'export'
+                ? 'arrow.right'
+                : props.gridDirection === 'import'
+                  ? 'arrow.left'
+                  : 'minus'
+            }
+            size={12}
+            color={props.gridDirection === 'idle' ? mutedFlow : gridColor}
+          />
+
+          <VStack
+            alignment="center"
+            spacing={3}
+            modifiers={[
+              padding({ horizontal: 8, vertical: 8 }),
+              frame({ maxWidth: 9999, alignment: 'center' }),
+              background(gridBg),
+              cornerRadius(14),
+            ]}>
+            <Image systemName="bolt.fill" size={18} color={gridColor} />
+            <Text
+              modifiers={[
+                font({ size: 15, weight: 'bold' }),
                 foregroundStyle(gridColor),
                 monospacedDigit(),
                 lineLimit(1),
               ]}>
               {props.gridPower}
+            </Text>
+            <Text
+              modifiers={[
+                font({ size: 10, weight: 'medium' }),
+                foregroundStyle(textSecondary),
+                lineLimit(1),
+              ]}>
+              {props.labelGrid}
             </Text>
           </VStack>
         </HStack>

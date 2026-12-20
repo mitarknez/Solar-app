@@ -235,7 +235,12 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
 
         {/* X axis labels */}
         {points.map((p, i) => {
-          if (i % labelStride !== 0 && i !== points.length - 1) return null;
+          const isLast = i === points.length - 1;
+          const isStrided = i % labelStride === 0;
+          if (!isStrided && !isLast) return null;
+          if (isStrided && !isLast && points.length - 1 - i <= Math.floor(labelStride * 0.75)) {
+            return null;
+          }
           return (
             <SvgText
               key={`lbl-${p.label}-${i}`}
@@ -266,7 +271,7 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
 }
 
 interface DonutProps {
-  percent: number;
+  percent?: number;
   color: string;
   label: string;
   description: string;
@@ -274,7 +279,8 @@ interface DonutProps {
 
 export function DonutGauge({ percent, color, label, description }: DonutProps) {
   const { palette, resolvedLanguage } = usePreferences();
-  const clamped = Math.max(0, Math.min(100, percent));
+  const hasValue = percent !== undefined && Number.isFinite(percent);
+  const clamped = hasValue ? Math.max(0, Math.min(100, percent)) : 0;
   const size = 86;
   const strokeWidth = 9;
   const radius = (size - strokeWidth) / 2;
@@ -297,27 +303,33 @@ export function DonutGauge({ percent, color, label, description }: DonutProps) {
             strokeWidth={strokeWidth}
             fill="none"
           />
-          <Circle
-            cx={size / 2}
-            cy={size / 2}
-            r={radius}
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeDasharray={`${circumference} ${circumference}`}
-            strokeDashoffset={offset}
-            strokeLinecap="round"
-            fill="none"
-            rotation="-90"
-            origin={`${size / 2}, ${size / 2}`}
-          />
+          {hasValue && (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              stroke={color}
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${circumference} ${circumference}`}
+              strokeDashoffset={offset}
+              strokeLinecap="round"
+              fill="none"
+              rotation="-90"
+              origin={`${size / 2}, ${size / 2}`}
+            />
+          )}
         </Svg>
         <View style={styles.donutCenter}>
-          <Text style={[styles.donutValue, { color: palette.text }]}>
-            {formatNumber(clamped, resolvedLanguage, 0)}%
+          <Text
+            style={[
+              styles.donutValue,
+              { color: hasValue ? palette.text : palette.textMuted },
+            ]}>
+            {hasValue ? `${formatNumber(clamped, resolvedLanguage, 0)}%` : '—'}
           </Text>
         </View>
       </View>
-      <Text style={[styles.donutTitle, { color: palette.text }]} numberOfLines={1}>
+      <Text style={[styles.donutTitle, { color: palette.text }]} numberOfLines={2}>
         {label}
       </Text>
       <Text style={[styles.donutDesc, { color: palette.textSecondary }]} numberOfLines={2}>

@@ -61,7 +61,7 @@ export default function StatsScreen() {
 
   // Same formula iSolarCloud web uses for "Net revenue": (production − consumption) × price
   const netRevenue =
-    data && income?.pricePerKwh !== undefined
+    data && data.hasConsumptionData && income?.pricePerKwh !== undefined
       ? (data.totalYieldKwh - data.totalLoadKwh) * income.pricePerKwh
       : undefined;
 
@@ -249,8 +249,14 @@ export default function StatsScreen() {
                   <Text style={[styles.summaryLabel, { color: palette.textSecondary }]}>
                     {t('stats.summaryLoad')}
                   </Text>
-                  <Text style={[styles.summaryValue, { color: palette.home }]}>
-                    {formatEnergy(data.totalLoadKwh, resolvedLanguage)}
+                  <Text
+                    style={[
+                      styles.summaryValue,
+                      { color: data.hasConsumptionData ? palette.home : palette.textMuted },
+                    ]}>
+                    {data.hasConsumptionData
+                      ? formatEnergy(data.totalLoadKwh, resolvedLanguage)
+                      : '—'}
                   </Text>
                 </View>
 
@@ -258,8 +264,14 @@ export default function StatsScreen() {
                   <Text style={[styles.summaryLabel, { color: palette.textSecondary }]}>
                     {t('stats.summaryExport')}
                   </Text>
-                  <Text style={[styles.summaryValue, { color: palette.gridExport }]}>
-                    {formatEnergy(data.totalGridExportKwh, resolvedLanguage)}
+                  <Text
+                    style={[
+                      styles.summaryValue,
+                      { color: data.hasConsumptionData ? palette.gridExport : palette.textMuted },
+                    ]}>
+                    {data.hasConsumptionData
+                      ? formatEnergy(data.totalGridExportKwh, resolvedLanguage)
+                      : '—'}
                   </Text>
                 </View>
 
@@ -267,8 +279,14 @@ export default function StatsScreen() {
                   <Text style={[styles.summaryLabel, { color: palette.textSecondary }]}>
                     {t('stats.summaryImport')}
                   </Text>
-                  <Text style={[styles.summaryValue, { color: palette.gridImport }]}>
-                    {formatEnergy(data.totalGridImportKwh, resolvedLanguage)}
+                  <Text
+                    style={[
+                      styles.summaryValue,
+                      { color: data.hasConsumptionData ? palette.gridImport : palette.textMuted },
+                    ]}>
+                    {data.hasConsumptionData
+                      ? formatEnergy(data.totalGridImportKwh, resolvedLanguage)
+                      : '—'}
                   </Text>
                 </View>
               </View>

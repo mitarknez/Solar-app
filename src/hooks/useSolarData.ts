@@ -94,10 +94,12 @@ export function usePlantStats(period: StatsPeriod, dateKey: string) {
   const activePlant = useActivePlant();
   const realtime = usePlantRealtime();
   const isDemo = session?.mode === 'demo';
+  const devices = realtime.data?.devices ?? [];
+  const devicesKey = devices.map((d) => d.psKey).join(',');
 
   return useQuery<PeriodStats>({
-    queryKey: ['plant-stats', activePlant?.id, period, dateKey, session?.mode],
-    enabled: isAuthenticated && Boolean(activePlant),
+    queryKey: ['plant-stats', activePlant?.id, period, dateKey, session?.mode, devicesKey],
+    enabled: isAuthenticated && Boolean(activePlant) && (isDemo || !realtime.isLoading),
     staleTime: FIVE_MINUTES_MS,
     queryFn: async () => {
       if (isDemo) {
@@ -106,7 +108,6 @@ export function usePlantStats(period: StatsPeriod, dateKey: string) {
       if (!activePlant) {
         throw new Error('No active plant selected');
       }
-      const devices = realtime.data?.devices ?? [];
       return withAutoRefresh((creds, activeSession) =>
         fetchPlantStats(creds, activeSession, activePlant, devices, period, dateKey)
       );

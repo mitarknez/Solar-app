@@ -163,10 +163,12 @@ export interface PeriodStats {
   totalLoadKwh: number;
   totalGridImportKwh: number;
   totalGridExportKwh: number;
-  /** % of produced PV energy consumed locally (0..100) */
-  selfConsumptionPercent: number;
-  /** % of total load covered by solar + battery (0..100) */
-  selfSufficiencyPercent: number;
+  /** Whether consumption / grid exchange telemetry was available for this period */
+  hasConsumptionData: boolean;
+  /** % of produced PV energy consumed locally (0..100), undefined when consumption data is unavailable */
+  selfConsumptionPercent?: number;
+  /** % of total load covered by solar + battery (0..100), undefined when consumption data is unavailable */
+  selfSufficiencyPercent?: number;
   peakPowerW: number;
   peakTimeLabel?: string;
   points: ChartDataPoint[];

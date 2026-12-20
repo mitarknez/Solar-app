@@ -406,8 +406,9 @@ export async function fetchDeviceList(
 
 function readFirstNum(map: Record<string, unknown>, keys: string[]): number | undefined {
   for (const key of keys) {
-    if (key in map && map[key] !== null && map[key] !== undefined && map[key] !== '') {
-      return toNum(map[key]);
+    if (key in map) {
+      const parsed = toOptionalNum(map[key]);
+      if (parsed !== undefined) return parsed;
     }
   }
   return undefined;
@@ -601,6 +602,122 @@ export async function fetchPlantRealtime(
   };
 }
 
+async function fetchMinuteSeries(
+  creds: AuthCredentials,
+  session: AuthSession,
+  authMode: 'openapi_v1' | 'oauth2',
+  psKey: string,
+  pointsParam: string,
+  compactDate: string,
+  throwIfAllFailed = false
+): Promise<Record<string, unknown>[]> {
+  // getDevicePointMinuteDataList rejects ranges longer than 3 hours
+  // ("the query time interval exceeds the maximum limit"), so query the day in 3h windows.
+  const windowStarts = [0, 3, 6, 9, 12, 15, 18, 21];
+  const results = await Promise.allSettled(
+    windowStarts.map((startHour) => {
+      const from = String(startHour).padStart(2, '0');
+      const to = String(startHour + 2).padStart(2, '0');
+      return postSungrow<Record<string, unknown>>(
+        session.gateway,
+        '/openapi/platform/getDevicePointMinuteDataList',
+        {
+          appkey: creds.appKey.trim(),
+          ps_key_list: [psKey],
+          points: pointsParam,
+          start_time_stamp: `${compactDate}${from}0000`,
+          end_time_stamp: `${compactDate}${to}5500`,
+          minute_interval: 60,
+        },
+        {
+          secretKey: creds.secretKey,
+          accessToken: session.accessToken,
+          authMode,
+        }
+      );
+    })
+  );
+
+  const fulfilled = results.filter(
+    (r): r is PromiseFulfilledResult<Record<string, unknown>> => r.status === 'fulfilled'
+  );
+  if (fulfilled.length === 0) {
+    if (throwIfAllFailed) {
+      throw (results[0] as PromiseRejectedResult).reason;
+    }
+    return [];
+  }
+
+  return fulfilled
+    .flatMap((r) => (r.value[psKey] ?? r.value.list ?? []) as Record<string, unknown>[])
+    .sort((a, b) => String(a.time_stamp ?? '').localeCompare(String(b.time_stamp ?? '')));
+}
+
+async function fetchDayMonthYearNode(
+  creds: AuthCredentials,
+  session: AuthSession,
+  authMode: 'openapi_v1' | 'oauth2',
+  psKey: string,
+  dataPoints: string,
+  queryType: '1' | '2' | '3',
+  startTime: string,
+  endTime: string
+): Promise<Record<string, unknown>> {
+  const data = await postSungrow<Record<string, unknown>>(
+    session.gateway,
+    '/openapi/platform/getDevicePointsDayMonthYearDataList',
+    {
+      appkey: creds.appKey.trim(),
+      ps_key_list: [psKey],
+      data_point: dataPoints,
+      query_type: queryType,
+      start_time: startTime,
+      end_time: endTime,
+      data_type: '2',
+    },
+    {
+      secretKey: creds.secretKey,
+      accessToken: session.accessToken,
+      authMode,
+    }
+  ).catch(() => ({} as Record<string, unknown>));
+
+  return (data[psKey] ?? {}) as Record<string, unknown>;
+}
+
+function parseSeriesKwhMap(
+  psNode: Record<string, unknown>,
+  pointKeys: string[],
+  tsLen: number,
+  decimals = 1
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const key of pointKeys) {
+    const rawArr = (psNode[key] ?? []) as Record<string, unknown>[];
+    if (!Array.isArray(rawArr) || rawArr.length === 0) continue;
+    for (const row of rawArr) {
+      const ts = String(row.time_stamp ?? '').slice(0, tsLen);
+      if (!ts || map.has(ts)) continue;
+      // Rows look like { "2": "10500.0", time_stamp: "20261217" } — the value is keyed by data_type.
+      const valueKey = Object.keys(row).find((k) => k !== 'time_stamp');
+      const wh = toOptionalNum(row.value ?? (valueKey ? row[valueKey] : undefined));
+      if (wh === undefined) continue;
+      map.set(ts, Number((wh / 1000).toFixed(decimals)));
+    }
+  }
+  return map;
+}
+
+function mergeKwhMaps(...maps: Map<string, number>[]): Map<string, number> {
+  const merged = new Map<string, number>();
+  for (const map of maps) {
+    for (const [k, v] of map.entries()) {
+      if (!merged.has(k)) merged.set(k, v);
+    }
+  }
+  return merged;
+}
+
 export async function fetchPlantStats(
   creds: AuthCredentials,
   session: AuthSession,
@@ -611,65 +728,154 @@ export async function fetchPlantStats(
 ): Promise<PeriodStats> {
   const authMode = session.mode === 'oauth2' ? 'oauth2' : 'openapi_v1';
   const inverter = devices.find((d) => d.kind === 'inverter') ?? devices[0];
-  const psKey = inverter?.psKey ?? `${plant.id}_1_1_1`;
+  const meter = devices.find((d) => d.kind === 'meter');
+  const inverterPsKey = inverter?.psKey ?? `${plant.id}_1_1_1`;
+  const plantPsKey = `${plant.id}_11_0_0`;
 
   let points: ChartDataPoint[] = [];
+  let hasConsumptionData = false;
+  let totalYieldKwh = 0;
+  let totalLoadKwh = 0;
+  let totalGridImportKwh = 0;
+  let totalGridExportKwh = 0;
 
   if (period === 'day') {
     const compactDate = dateKey.replace(/-/g, '');
-    // getDevicePointMinuteDataList rejects ranges longer than 3 hours
-    // ("the query time interval exceeds the maximum limit"), so query the day in 3h windows.
-    const windowStarts = [0, 3, 6, 9, 12, 15, 18, 21];
-    const results = await Promise.allSettled(
-      windowStarts.map((startHour) => {
-        const from = String(startHour).padStart(2, '0');
-        const to = String(startHour + 2).padStart(2, '0');
-        return postSungrow<Record<string, unknown>>(
-          session.gateway,
-          '/openapi/platform/getDevicePointMinuteDataList',
-          {
-            appkey: creds.appKey.trim(),
-            ps_key_list: [psKey],
-            points: 'p24,p13003,p13119,p13009',
-            start_time_stamp: `${compactDate}${from}0000`,
-            end_time_stamp: `${compactDate}${to}5500`,
-            minute_interval: 60,
-          },
-          {
-            secretKey: creds.secretKey,
-            accessToken: session.accessToken,
-            authMode,
+
+    const [inverterSeries, plantSeries, meterSeries, dailyPlantNode, dailyMeterNode, dailyInvNode] =
+      await Promise.all([
+        fetchMinuteSeries(
+          creds,
+          session,
+          authMode,
+          inverterPsKey,
+          'p24,p13003,p13119,p13009',
+          compactDate,
+          true
+        ),
+        fetchMinuteSeries(creds, session, authMode, plantPsKey, 'p83033,p83106', compactDate),
+        meter?.psKey
+          ? fetchMinuteSeries(creds, session, authMode, meter.psKey, 'p8018,p56000', compactDate)
+          : Promise.resolve([] as Record<string, unknown>[]),
+        fetchDayMonthYearNode(
+          creds,
+          session,
+          authMode,
+          plantPsKey,
+          'p83022,p83118,p83102,p83119,p83072',
+          '1',
+          compactDate,
+          compactDate
+        ),
+        meter?.psKey
+          ? fetchDayMonthYearNode(
+              creds,
+              session,
+              authMode,
+              meter.psKey,
+              'p8021,p8022,p56003,p56004',
+              '1',
+              compactDate,
+              compactDate
+            )
+          : Promise.resolve({} as Record<string, unknown>),
+        fetchDayMonthYearNode(
+          creds,
+          session,
+          authMode,
+          inverterPsKey,
+          'p1',
+          '1',
+          compactDate,
+          compactDate
+        ),
+      ]);
+
+    // Merge hourly telemetry across inverter, plant virtual device (11), and smart meter (7)
+    const buckets = new Map<string, Record<string, unknown>>();
+    const ingest = (series: Record<string, unknown>[]) => {
+      for (const item of series) {
+        const ts = String(item.time_stamp ?? '');
+        const hourKey = ts.length >= 10 ? ts.slice(0, 10) : ts;
+        if (!hourKey) continue;
+        const existing = buckets.get(hourKey) ?? { time_stamp: ts };
+        for (const [k, v] of Object.entries(item)) {
+          if (k === 'time_stamp') continue;
+          if (toOptionalNum(v) !== undefined && existing[k] === undefined) {
+            existing[k] = v;
           }
-        );
-      })
-    );
+        }
+        buckets.set(hourKey, existing);
+      }
+    };
+    ingest(plantSeries);
+    ingest(meterSeries);
+    ingest(inverterSeries);
 
-    const fulfilled = results.filter(
-      (r): r is PromiseFulfilledResult<Record<string, unknown>> => r.status === 'fulfilled'
-    );
-    if (fulfilled.length === 0) {
-      throw (results[0] as PromiseRejectedResult).reason;
-    }
+    let hasMinuteConsumption = false;
+    const sortedKeys = Array.from(buckets.keys()).sort((a, b) => a.localeCompare(b));
+    points = sortedKeys.map((hourKey) => {
+      const item = buckets.get(hourKey) ?? {};
+      const hh = hourKey.length >= 10 ? hourKey.slice(8, 10) : '00';
+      const pvW = Math.max(0, readFirstNum(item, ['p83033', 'p24', 'p13003']) ?? 0);
+      const explicitLoadW = readFirstNum(item, ['p83106', 'p13119']);
+      const meterGridW = readFirstNum(item, ['p8018', 'p56000', 'p13009']);
 
-    const series = fulfilled
-      .flatMap((r) => (r.value[psKey] ?? r.value.list ?? []) as Record<string, unknown>[])
-      .sort((a, b) => String(a.time_stamp ?? '').localeCompare(String(b.time_stamp ?? '')));
-    points = series.map((item) => {
-      const ts = String(item.time_stamp ?? '');
-      const hh = ts.length >= 10 ? ts.slice(8, 10) : '00';
-      const pv = Number(((readFirstNum(item, ['p24', 'p13003']) ?? 0) / 1000).toFixed(2));
-      const grid = (readFirstNum(item, ['p13009']) ?? 0) / 1000;
-      const load = Number(
-        Math.max(0, (readFirstNum(item, ['p13119']) ?? pv * 1000 + grid * 1000) / 1000).toFixed(2)
-      );
+      const pv = Number((pvW / 1000).toFixed(2));
+      let load = 0;
+      let gridImport = 0;
+      let gridExport = 0;
+
+      if (explicitLoadW !== undefined || meterGridW !== undefined) {
+        hasMinuteConsumption = true;
+        const gridW = meterGridW ?? explicitLoadW! - pvW;
+        const loadW =
+          explicitLoadW !== undefined ? Math.max(0, explicitLoadW) : Math.max(0, pvW + gridW);
+        load = Number((loadW / 1000).toFixed(2));
+        gridImport = Math.max(0, Number((gridW / 1000).toFixed(2)));
+        gridExport = Math.max(0, Number((-gridW / 1000).toFixed(2)));
+      }
+
       return {
         label: `${hh}:00`,
         pv,
         load,
-        gridImport: Math.max(0, Number(grid.toFixed(2))),
-        gridExport: Math.max(0, Number((-grid).toFixed(2))),
+        gridImport,
+        gridExport,
       };
     });
+
+    // Prefer exact daily energy counters (Wh -> kWh) over summed hourly power samples
+    const dayYield =
+      parseSeriesKwhMap(dailyPlantNode, ['p83022'], 8).get(compactDate) ??
+      parseSeriesKwhMap(dailyInvNode, ['p1'], 8).get(compactDate);
+    const dayImport =
+      parseSeriesKwhMap(dailyPlantNode, ['p83102'], 8).get(compactDate) ??
+      parseSeriesKwhMap(dailyMeterNode, ['p8021', 'p56003'], 8).get(compactDate);
+    const dayExport =
+      parseSeriesKwhMap(dailyPlantNode, ['p83119', 'p83072'], 8).get(compactDate) ??
+      parseSeriesKwhMap(dailyMeterNode, ['p8022', 'p56004'], 8).get(compactDate);
+    const dayLoad = parseSeriesKwhMap(dailyPlantNode, ['p83118'], 8).get(compactDate);
+
+    const hasCounterConsumption =
+      dayLoad !== undefined || dayImport !== undefined || dayExport !== undefined;
+    hasConsumptionData = hasCounterConsumption || hasMinuteConsumption;
+
+    totalYieldKwh = dayYield ?? Number(points.reduce((s, p) => s + p.pv, 0).toFixed(1));
+    totalGridImportKwh =
+      dayImport ??
+      (hasMinuteConsumption ? Number(points.reduce((s, p) => s + p.gridImport, 0).toFixed(1)) : 0);
+    totalGridExportKwh =
+      dayExport ??
+      (hasMinuteConsumption ? Number(points.reduce((s, p) => s + p.gridExport, 0).toFixed(1)) : 0);
+    totalLoadKwh =
+      dayLoad !== undefined
+        ? dayLoad
+        : dayImport !== undefined || dayExport !== undefined
+          ? Math.max(0, Number((totalYieldKwh + totalGridImportKwh - totalGridExportKwh).toFixed(1)))
+          : hasMinuteConsumption
+            ? Number(points.reduce((s, p) => s + p.load, 0).toFixed(1))
+            : 0;
   } else if (period === 'week') {
     const [yStr, mStr, dStr] = dateKey.split('-');
     const baseY = Number(yStr);
@@ -683,99 +889,189 @@ export async function fetchPlantStats(
       return { compact: `${yy}${mm}${dd}`, label: `${dd}.${mm}` };
     });
 
-    const data = await postSungrow<Record<string, unknown>>(
-      session.gateway,
-      '/openapi/platform/getDevicePointsDayMonthYearDataList',
-      {
-        appkey: creds.appKey.trim(),
-        ps_key_list: [psKey],
-        data_point: 'p1,p2',
-        query_type: '1',
-        start_time: weekDates[0].compact,
-        end_time: weekDates[6].compact,
-        data_type: '2',
-      },
-      {
-        secretKey: creds.secretKey,
-        accessToken: session.accessToken,
+    const [invNode, plantNode, meterNode] = await Promise.all([
+      fetchDayMonthYearNode(
+        creds,
+        session,
         authMode,
-      }
-    ).catch(() => ({} as Record<string, unknown>));
+        inverterPsKey,
+        'p1,p2',
+        '1',
+        weekDates[0].compact,
+        weekDates[6].compact
+      ),
+      fetchDayMonthYearNode(
+        creds,
+        session,
+        authMode,
+        plantPsKey,
+        'p83022,p83118,p83102,p83119,p83072',
+        '1',
+        weekDates[0].compact,
+        weekDates[6].compact
+      ),
+      meter?.psKey
+        ? fetchDayMonthYearNode(
+            creds,
+            session,
+            authMode,
+            meter.psKey,
+            'p8021,p8022,p56003,p56004',
+            '1',
+            weekDates[0].compact,
+            weekDates[6].compact
+          )
+        : Promise.resolve({} as Record<string, unknown>),
+    ]);
 
-    const psNode = (data[psKey] ?? {}) as Record<string, unknown>;
-    const rawArr = (psNode.p1 ?? []) as Record<string, unknown>[];
-    const pvByDay = new Map<string, number>();
-    for (const row of rawArr) {
-      const ts = String(row.time_stamp ?? '').slice(0, 8);
-      const valueKey = Object.keys(row).find((k) => k !== 'time_stamp');
-      const wh = toNum(row.value ?? (valueKey ? row[valueKey] : undefined), 0);
-      pvByDay.set(ts, Number((wh / 1000).toFixed(1)));
-    }
+    const pvMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83022'], 8),
+      parseSeriesKwhMap(invNode, ['p1'], 8)
+    );
+    const loadMap = parseSeriesKwhMap(plantNode, ['p83118'], 8);
+    const importMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83102'], 8),
+      parseSeriesKwhMap(meterNode, ['p8021', 'p56003'], 8)
+    );
+    const exportMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83119', 'p83072'], 8),
+      parseSeriesKwhMap(meterNode, ['p8022', 'p56004'], 8)
+    );
 
-    points = weekDates.map(({ compact, label }) => ({
-      label,
-      pv: pvByDay.get(compact) ?? 0,
-      load: 0,
-      gridImport: 0,
-      gridExport: 0,
-    }));
+    hasConsumptionData = loadMap.size > 0 || importMap.size > 0 || exportMap.size > 0;
+
+    points = weekDates.map(({ compact, label }) => {
+      const pv = pvMap.get(compact) ?? 0;
+      const gridImport = importMap.get(compact) ?? 0;
+      const gridExport = exportMap.get(compact) ?? 0;
+      const explicitLoad = loadMap.get(compact);
+      const load =
+        explicitLoad !== undefined
+          ? explicitLoad
+          : importMap.has(compact) || exportMap.has(compact)
+            ? Math.max(0, Number((pv + gridImport - gridExport).toFixed(1)))
+            : 0;
+      return {
+        label,
+        pv,
+        load,
+        gridImport,
+        gridExport,
+      };
+    });
+
+    totalYieldKwh = Number(points.reduce((s, p) => s + p.pv, 0).toFixed(1));
+    totalLoadKwh = Number(points.reduce((s, p) => s + p.load, 0).toFixed(1));
+    totalGridImportKwh = Number(points.reduce((s, p) => s + p.gridImport, 0).toFixed(1));
+    totalGridExportKwh = Number(points.reduce((s, p) => s + p.gridExport, 0).toFixed(1));
   } else {
-    const queryType = period === 'month' ? '1' : period === 'year' ? '2' : '3';
+    const queryType: '1' | '2' | '3' = period === 'month' ? '1' : period === 'year' ? '2' : '3';
+    const tsLen = period === 'month' ? 8 : period === 'year' ? 6 : 4;
     const compact = dateKey.replace(/-/g, '');
     const startTime =
       period === 'month' ? `${compact}01` : period === 'year' ? `${compact}01` : '2020';
     const endTime =
-      period === 'month' ? `${compact}31` : period === 'year' ? `${compact}12` : String(new Date().getFullYear());
+      period === 'month'
+        ? `${compact}31`
+        : period === 'year'
+          ? `${compact}12`
+          : String(new Date().getFullYear());
 
-    const data = await postSungrow<Record<string, unknown>>(
-      session.gateway,
-      '/openapi/platform/getDevicePointsDayMonthYearDataList',
-      {
-        appkey: creds.appKey.trim(),
-        ps_key_list: [psKey],
-        data_point: 'p1,p2',
-        query_type: queryType,
-        start_time: startTime,
-        end_time: endTime,
-        data_type: '2',
-      },
-      {
-        secretKey: creds.secretKey,
-        accessToken: session.accessToken,
+    const [invNode, plantNode, meterNode] = await Promise.all([
+      fetchDayMonthYearNode(
+        creds,
+        session,
         authMode,
-      }
-    ).catch(() => ({} as Record<string, unknown>));
+        inverterPsKey,
+        'p1,p2',
+        queryType,
+        startTime,
+        endTime
+      ),
+      fetchDayMonthYearNode(
+        creds,
+        session,
+        authMode,
+        plantPsKey,
+        'p83022,p83118,p83102,p83119,p83072',
+        queryType,
+        startTime,
+        endTime
+      ),
+      meter?.psKey
+        ? fetchDayMonthYearNode(
+            creds,
+            session,
+            authMode,
+            meter.psKey,
+            'p8021,p8022,p56003,p56004',
+            queryType,
+            startTime,
+            endTime
+          )
+        : Promise.resolve({} as Record<string, unknown>),
+    ]);
 
-    const psNode = (data[psKey] ?? {}) as Record<string, unknown>;
-    // p1 = daily yield (Wh); p2 is the cumulative total, so it must not be summed.
-    // Rows look like { "2": "10500.0", time_stamp: "20261217" } — the value is keyed by data_type.
-    const rawArr = (psNode.p1 ?? []) as Record<string, unknown>[];
-    points = rawArr.map((row) => {
-      const ts = String(row.time_stamp ?? '');
+    // p1 / p83022 = period yield (Wh); p2 is cumulative total and must not be summed.
+    const pvMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83022'], tsLen),
+      parseSeriesKwhMap(invNode, ['p1'], tsLen)
+    );
+    const loadMap = parseSeriesKwhMap(plantNode, ['p83118'], tsLen);
+    const importMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83102'], tsLen),
+      parseSeriesKwhMap(meterNode, ['p8021', 'p56003'], tsLen)
+    );
+    const exportMap = mergeKwhMaps(
+      parseSeriesKwhMap(plantNode, ['p83119', 'p83072'], tsLen),
+      parseSeriesKwhMap(meterNode, ['p8022', 'p56004'], tsLen)
+    );
+
+    hasConsumptionData = loadMap.size > 0 || importMap.size > 0 || exportMap.size > 0;
+
+    const allTimestamps = Array.from(
+      new Set([...pvMap.keys(), ...loadMap.keys(), ...importMap.keys(), ...exportMap.keys()])
+    ).sort((a, b) => a.localeCompare(b));
+
+    points = allTimestamps.map((ts) => {
       const label =
-        period === 'month'
-          ? ts.slice(-2)
-          : period === 'year'
-            ? ts.slice(-2)
-            : ts.slice(0, 4);
-      const valueKey = Object.keys(row).find((k) => k !== 'time_stamp');
-      const wh = toNum(row.value ?? (valueKey ? row[valueKey] : undefined), 0);
-      const pv = Number((wh / 1000).toFixed(1));
+        period === 'month' ? ts.slice(-2) : period === 'year' ? ts.slice(-2) : ts.slice(0, 4);
+      const pv = pvMap.get(ts) ?? 0;
+      const gridImport = importMap.get(ts) ?? 0;
+      const gridExport = exportMap.get(ts) ?? 0;
+      const explicitLoad = loadMap.get(ts);
+      const load =
+        explicitLoad !== undefined
+          ? explicitLoad
+          : importMap.has(ts) || exportMap.has(ts)
+            ? Math.max(0, Number((pv + gridImport - gridExport).toFixed(1)))
+            : 0;
       return {
         label,
         pv,
-        load: 0,
-        gridImport: 0,
-        gridExport: 0,
+        load,
+        gridImport,
+        gridExport,
       };
     });
+
+    totalYieldKwh = Number(points.reduce((s, p) => s + p.pv, 0).toFixed(1));
+    totalLoadKwh = Number(points.reduce((s, p) => s + p.load, 0).toFixed(1));
+    totalGridImportKwh = Number(points.reduce((s, p) => s + p.gridImport, 0).toFixed(1));
+    totalGridExportKwh = Number(points.reduce((s, p) => s + p.gridExport, 0).toFixed(1));
   }
 
-  const totalYieldKwh = Number(points.reduce((s, p) => s + p.pv, 0).toFixed(1));
-  const totalLoadKwh = Number(points.reduce((s, p) => s + p.load, 0).toFixed(1));
-  const totalGridImportKwh = Number(points.reduce((s, p) => s + p.gridImport, 0).toFixed(1));
-  const totalGridExportKwh = Number(points.reduce((s, p) => s + p.gridExport, 0).toFixed(1));
   const selfConsumed = Math.max(0, totalYieldKwh - totalGridExportKwh);
+  const selfConsumptionPercent = hasConsumptionData
+    ? totalYieldKwh > 0
+      ? Math.min(100, Math.round((selfConsumed / totalYieldKwh) * 100))
+      : 0
+    : undefined;
+  const selfSufficiencyPercent = hasConsumptionData
+    ? totalLoadKwh > 0
+      ? Math.min(100, Math.round((selfConsumed / totalLoadKwh) * 100))
+      : 0
+    : undefined;
   const peakPoint = points.reduce(
     (best, p) => (p.pv > best.pv ? p : best),
     { label: '', pv: 0 } as { label: string; pv: number }
@@ -788,10 +1084,9 @@ export async function fetchPlantStats(
     totalLoadKwh,
     totalGridImportKwh,
     totalGridExportKwh,
-    selfConsumptionPercent:
-      totalYieldKwh > 0 ? Math.min(100, Math.round((selfConsumed / totalYieldKwh) * 100)) : 0,
-    selfSufficiencyPercent:
-      totalLoadKwh > 0 ? Math.min(100, Math.round((selfConsumed / totalLoadKwh) * 100)) : 0,
+    hasConsumptionData,
+    selfConsumptionPercent,
+    selfSufficiencyPercent,
     peakPowerW: period === 'day' ? Math.round(peakPoint.pv * 1000) : 0,
     peakTimeLabel: period === 'day' ? peakPoint.label : undefined,
     points,

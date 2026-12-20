@@ -81,10 +81,23 @@ const SolarMediumAndroidLayout = (props: SolarWidgetProps, environment: WidgetEn
 
   const bg = isDark ? '#0B1120' : '#FFFFFF';
   const cardBg = isDark ? '#162038' : '#F1F5F9';
+  const solarBg = props.pvActive ? (isDark ? '#2B2210' : '#FEF3C7') : cardBg;
+  const homeBg = props.loadActive ? (isDark ? '#142440' : '#DBEAFE') : cardBg;
+  const gridBg =
+    props.gridDirection === 'export'
+      ? isDark
+        ? '#0E2D24'
+        : '#D1FAE5'
+      : props.gridDirection === 'import'
+        ? isDark
+          ? '#32181D'
+          : '#FEE2E2'
+        : cardBg;
   const textPrimary = isDark ? '#F8FAFC' : '#0F172A';
   const textSecondary = isDark ? '#94A3B8' : '#475569';
-  const solarColor = isDark ? '#FBBF24' : '#D97706';
-  const homeColor = isDark ? '#60A5FA' : '#2563EB';
+  const mutedFlow = isDark ? '#475569' : '#CBD5E1';
+  const solarColor = props.pvActive ? (isDark ? '#FBBF24' : '#D97706') : textSecondary;
+  const homeColor = props.loadActive ? (isDark ? '#60A5FA' : '#2563EB') : textSecondary;
   const exportColor = isDark ? '#34D399' : '#059669';
   const importColor = isDark ? '#F87171' : '#DC2626';
   const gridColor =
@@ -93,6 +106,16 @@ const SolarMediumAndroidLayout = (props: SolarWidgetProps, environment: WidgetEn
       : props.gridDirection === 'import'
         ? importColor
         : textSecondary;
+
+  const solarFlowArrow = props.pvActive ? '──▶' : '···';
+  const solarFlowColor = props.pvActive ? solarColor : mutedFlow;
+  const gridFlowArrow =
+    props.gridDirection === 'export'
+      ? '──▶'
+      : props.gridDirection === 'import'
+        ? '◀──'
+        : '···';
+  const gridFlowColor = props.gridDirection === 'idle' ? mutedFlow : gridColor;
 
   return (
     <Box
@@ -104,7 +127,7 @@ const SolarMediumAndroidLayout = (props: SolarWidgetProps, environment: WidgetEn
         paddingAll(14),
         openURL('solarapp://'),
       ]}>
-      {/* Header: plant name on left, updated time on right */}
+      {/* Header: plant name on left, today's revenue + updated time on right */}
       <Box contentAlignment="topStart" modifiers={[fillMaxSize()]}>
         <Text color={textPrimary} maxLines={1} style={{ fontSize: 13, fontWeight: '600' }}>
           {`☀ ${props.plantName}`}
@@ -124,46 +147,68 @@ const SolarMediumAndroidLayout = (props: SolarWidgetProps, environment: WidgetEn
         </Row>
       </Box>
 
-      {/* Middle: 3 energy flow cards centered vertically */}
+      {/* Middle: Energy flow diagram (Solar -> Home <-> Grid) */}
       <Box contentAlignment="center" modifiers={[fillMaxSize()]}>
         <Row
           horizontalAlignment="center"
           verticalAlignment="center"
           modifiers={[fillMaxWidth()]}>
+          {/* Solar node */}
           <Column
-            modifiers={[background(cardBg), cornerRadius(12), padding(12, 9, 12, 9)]}>
-            <Text color={textSecondary} maxLines={1} style={{ fontSize: 11, fontWeight: '500' }}>
-              {props.labelSolar}
+            horizontalAlignment="center"
+            modifiers={[background(solarBg), cornerRadius(14), padding(10, 7, 10, 7)]}>
+            <Text color={solarColor} style={{ fontSize: 16 }}>
+              ☀
             </Text>
-            <Spacer modifiers={[height(2)]} />
-            <Text color={solarColor} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold' }}>
+            <Text color={solarColor} maxLines={1} style={{ fontSize: 14, fontWeight: 'bold' }}>
               {props.pvPower}
             </Text>
+            <Text color={textSecondary} maxLines={1} style={{ fontSize: 10, fontWeight: '500' }}>
+              {props.labelSolar}
+            </Text>
           </Column>
 
-          <Spacer modifiers={[width(8)]} />
+          {/* Solar -> Home flow arrow */}
+          <Spacer modifiers={[width(4)]} />
+          <Text color={solarFlowColor} style={{ fontSize: 11, fontWeight: 'bold' }}>
+            {solarFlowArrow}
+          </Text>
+          <Spacer modifiers={[width(4)]} />
 
+          {/* Home node */}
           <Column
-            modifiers={[background(cardBg), cornerRadius(12), padding(12, 9, 12, 9)]}>
-            <Text color={textSecondary} maxLines={1} style={{ fontSize: 11, fontWeight: '500' }}>
-              {props.labelHome}
+            horizontalAlignment="center"
+            modifiers={[background(homeBg), cornerRadius(14), padding(10, 7, 10, 7)]}>
+            <Text color={homeColor} style={{ fontSize: 16 }}>
+              🏠
             </Text>
-            <Spacer modifiers={[height(2)]} />
-            <Text color={homeColor} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold' }}>
+            <Text color={homeColor} maxLines={1} style={{ fontSize: 14, fontWeight: 'bold' }}>
               {props.loadPower}
             </Text>
+            <Text color={textSecondary} maxLines={1} style={{ fontSize: 10, fontWeight: '500' }}>
+              {props.labelHome}
+            </Text>
           </Column>
 
-          <Spacer modifiers={[width(8)]} />
+          {/* Home <-> Grid flow arrow */}
+          <Spacer modifiers={[width(4)]} />
+          <Text color={gridFlowColor} style={{ fontSize: 11, fontWeight: 'bold' }}>
+            {gridFlowArrow}
+          </Text>
+          <Spacer modifiers={[width(4)]} />
 
+          {/* Grid node */}
           <Column
-            modifiers={[background(cardBg), cornerRadius(12), padding(12, 9, 12, 9)]}>
-            <Text color={textSecondary} maxLines={1} style={{ fontSize: 11, fontWeight: '500' }}>
-              {props.labelGrid}
+            horizontalAlignment="center"
+            modifiers={[background(gridBg), cornerRadius(14), padding(10, 7, 10, 7)]}>
+            <Text color={gridColor} style={{ fontSize: 16 }}>
+              ⚡
             </Text>
-            <Spacer modifiers={[height(2)]} />
-            <Text color={gridColor} maxLines={1} style={{ fontSize: 16, fontWeight: 'bold' }}>
+            <Text color={gridColor} maxLines={1} style={{ fontSize: 14, fontWeight: 'bold' }}>
               {props.gridPower}
+            </Text>
+            <Text color={textSecondary} maxLines={1} style={{ fontSize: 10, fontWeight: '500' }}>
+              {props.labelGrid}
             </Text>
           </Column>
         </Row>

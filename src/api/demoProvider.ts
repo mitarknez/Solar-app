@@ -246,6 +246,7 @@ export function getDemoStats(period: StatsPeriod, dateKey: string): PeriodStats 
     totalLoadKwh,
     totalGridImportKwh,
     totalGridExportKwh,
+    hasConsumptionData: true,
     selfConsumptionPercent: Math.min(100, selfConsumptionPercent),
     selfSufficiencyPercent: Math.min(100, selfSufficiencyPercent),
     peakPowerW: 4920,

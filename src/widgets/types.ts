@@ -10,6 +10,8 @@ export interface SolarWidgetProps {
   pvPower: string;
   loadPower: string;
   gridPower: string;
+  pvActive: boolean;
+  loadActive: boolean;
   gridDirection: 'export' | 'import' | 'idle';
   yieldToday: string;
   exportToday: string;
@@ -34,6 +36,8 @@ export const EMPTY_WIDGET_PROPS: SolarWidgetProps = {
   pvPower: '0.00 kW',
   loadPower: '0.00 kW',
   gridPower: '0.00 kW',
+  pvActive: false,
+  loadActive: false,
   gridDirection: 'idle',
   yieldToday: '0.0 kWh',
   exportToday: '0.0 kWh',
@@ -103,6 +107,8 @@ export function formatSnapshotToWidgetProps(snapshot: WidgetSnapshot | null): So
     pvPower: formatPowerValue(snapshot.pvPowerW, snapshot.powerUnit),
     loadPower: formatPowerValue(snapshot.loadPowerW, snapshot.powerUnit),
     gridPower: formatPowerValue(snapshot.gridPowerW, snapshot.powerUnit),
+    pvActive: snapshot.pvPowerW > 10,
+    loadActive: snapshot.loadPowerW > 10,
     gridDirection,
     yieldToday: formatKwhValue(snapshot.yieldTodayKwh),
     exportToday: formatKwhValue(snapshot.gridExportTodayKwh),
