@@ -156,8 +156,12 @@
     "signOut": "Odjavi se i obriši kredencijale",
     "signOutConfirmTitle": "Odjava",
     "signOutConfirmMessage": "Sačuvani API ključevi i tokeni biće uklonjeni sa ovog telefona.",
-    "widgetsSection": "Widgeti (v2)",
-    "widgetsPrepared": "Podaci i jezik se već čuvaju u deljenom formatu spremnom za iOS i Android widgete."
+    "widgetsSection": "Widgeti (iOS i Android)",
+    "widgetsPrepared": "Mali (PV snaga + danas) i srednji (tok energije + bilans) widgeti se automatski osvežavaju sa API-ja na svakih 15 minuta u pozadini.",
+    "widgetsRefreshNow": "Osveži widget sada",
+    "widgetsRefreshing": "Osvežavanje widgeta...",
+    "widgetsRefreshed": "Podaci na widgetu su uspešno ažurirani.",
+    "widgetsRefreshFailed": "Nije uspelo osvežavanje widgeta."
   },
   "login": {
     "title": "Poveži iSolarCloud",

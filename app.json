@@ -54,7 +54,8 @@
                   "systemSmall",
                   "systemMedium"
                 ],
-                "contentMarginsDisabled": true
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/solarWidget.ios.tsx"
               },
               "android": null
             },
@@ -68,7 +69,8 @@
                 "minHeight": 110,
                 "targetCellWidth": 2,
                 "targetCellHeight": 2,
-                "resizeMode": "both"
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/solarWidget.android.tsx"
               }
             },
             {
@@ -81,7 +83,8 @@
                 "minHeight": 110,
                 "targetCellWidth": 4,
                 "targetCellHeight": 2,
-                "resizeMode": "both"
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/solarWidget.android.tsx"
               }
             }
           ]

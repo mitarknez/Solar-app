@@ -17,6 +17,7 @@ import { useAuth } from '@/context/AuthContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import { useActivePlant, usePlants } from '@/hooks/useSolarData';
 import type { LanguageSetting, PowerUnitSetting, ThemeSetting } from '@/types/solar';
+import { refreshSolarWidgetFromApi } from '@/widgets/backgroundRefresh';
 
 export default function SettingsScreen() {
   const { t } = useTranslation();
@@ -36,6 +37,22 @@ export default function SettingsScreen() {
   const { session, selectPlant, setDemoIncludeBattery, signOut, usesEnvCredentials } = useAuth();
   const { data: plants } = usePlants();
   const activePlant = useActivePlant();
+  const [refreshingWidget, setRefreshingWidget] = React.useState(false);
+
+  const handleRefreshWidget = async () => {
+    setRefreshingWidget(true);
+    try {
+      const ok = await refreshSolarWidgetFromApi();
+      Alert.alert(
+        t('settings.widgetsSection'),
+        ok ? t('settings.widgetsRefreshed') : t('settings.widgetsRefreshFailed')
+      );
+    } catch {
+      Alert.alert(t('settings.widgetsSection'), t('settings.widgetsRefreshFailed'));
+    } finally {
+      setRefreshingWidget(false);
+    }
+  };
 
   const handleToggleNotifications = async (next: boolean) => {
     const ok = await setAlarmNotificationsEnabled(next);
@@ -277,7 +294,7 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* Widgets v2 readiness note */}
+        {/* Widgets section */}
         <Text style={[styles.sectionLabel, { color: palette.textSecondary }]}>
           {t('settings.widgetsSection')}
         </Text>
@@ -292,6 +309,16 @@ export default function SettingsScreen() {
               {t('settings.widgetsPrepared')}
             </Text>
           </View>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <Pressable
+            onPress={handleRefreshWidget}
+            disabled={refreshingWidget}
+            style={styles.actionRow}>
+            <Ionicons name="refresh-outline" size={18} color={palette.primary} />
+            <Text style={[styles.actionText, { color: palette.primary }]}>
+              {refreshingWidget ? t('settings.widgetsRefreshing') : t('settings.widgetsRefreshNow')}
+            </Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>

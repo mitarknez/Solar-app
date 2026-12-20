@@ -156,8 +156,12 @@
     "signOut": "Sign Out & Clear Credentials",
     "signOutConfirmTitle": "Sign Out",
     "signOutConfirmMessage": "Saved API keys and tokens will be removed from this device.",
-    "widgetsSection": "Widgets (v2)",
-    "widgetsPrepared": "Live data and language preferences are already synced to the shared snapshot layer ready for iOS & Android widgets."
+    "widgetsSection": "Widgets (iOS & Android)",
+    "widgetsPrepared": "Small (PV power + today) and Medium (energy flow + daily balance) widgets refresh automatically from the API every 15 minutes in the background.",
+    "widgetsRefreshNow": "Refresh widget now",
+    "widgetsRefreshing": "Refreshing widget...",
+    "widgetsRefreshed": "Widget data has been updated.",
+    "widgetsRefreshFailed": "Failed to refresh widget data."
   },
   "login": {
     "title": "Connect iSolarCloud",

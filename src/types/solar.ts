@@ -209,5 +209,7 @@ export interface WidgetSnapshot {
   gridExportTodayKwh: number;
   batterySocPercent?: number;
   batteryPowerW?: number;
+  incomeToday?: number;
+  incomeCurrency?: string;
   activeAlarmCount: number;
 }

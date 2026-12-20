@@ -9,6 +9,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { PreferencesProvider, usePreferences } from '@/context/PreferencesContext';
 import '@/i18n';
+import { syncNativeWidgetsFromStorage } from '@/storage/widgetSnapshot';
+import { registerSolarWidgetBackgroundTask } from '@/widgets/backgroundRefresh';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -37,6 +39,12 @@ function RootNavigator() {
       void SplashScreen.hideAsync();
     }
   }, [isReady]);
+
+  useEffect(() => {
+    if (!isReady || !isAuthenticated) return;
+    void syncNativeWidgetsFromStorage();
+    void registerSolarWidgetBackgroundTask();
+  }, [isReady, isAuthenticated]);
 
   useEffect(() => {
     if (!isReady) return;

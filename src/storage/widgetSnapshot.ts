@@ -7,13 +7,14 @@ import type {
   ThemeSetting,
   WidgetSnapshot,
 } from '@/types/solar';
+import { updateNativeWidgets } from '@/widgets/solarWidget';
+import { EMPTY_WIDGET_PROPS, formatSnapshotToWidgetProps } from '@/widgets/types';
 
 const WIDGET_SNAPSHOT_KEY = 'solar_widget_snapshot_v1';
 
 /**
- * Persists a lightweight snapshot of live solar metrics and display preferences.
- * In v2 (Widgets), this adapter will mirror the same JSON into iOS App Groups
- * (UserDefaults) and Android SharedPreferences so native widgets stay in sync.
+ * Persists a lightweight snapshot of live solar metrics and display preferences
+ * and immediately pushes the formatted state to iOS & Android native widgets.
  */
 export async function persistWidgetSnapshot(
   realtime: PlantRealtimeData,
@@ -40,6 +41,8 @@ export async function persistWidgetSnapshot(
     gridExportTodayKwh: realtime.gridExportTodayKwh,
     batterySocPercent: realtime.battery?.socPercent,
     batteryPowerW: realtime.battery?.powerW,
+    incomeToday: realtime.income?.today,
+    incomeCurrency: realtime.income?.currency,
     activeAlarmCount: realtime.activeAlarmCount,
   };
 
@@ -48,6 +51,8 @@ export async function persistWidgetSnapshot(
   } catch {
     // Non-fatal; snapshot sync should never break UI rendering
   }
+
+  updateNativeWidgets(formatSnapshotToWidgetProps(snapshot));
 
   return snapshot;
 }
@@ -68,6 +73,7 @@ export async function updateWidgetPreferences(prefs: {
       powerUnit: prefs.powerUnit,
     };
     await AsyncStorage.setItem(WIDGET_SNAPSHOT_KEY, JSON.stringify(updated));
+    updateNativeWidgets(formatSnapshotToWidgetProps(updated));
   } catch {
     // Non-fatal
   }
@@ -83,10 +89,18 @@ export async function loadWidgetSnapshot(): Promise<WidgetSnapshot | null> {
   }
 }
 
+export async function syncNativeWidgetsFromStorage(): Promise<void> {
+  const snapshot = await loadWidgetSnapshot();
+  if (snapshot) {
+    updateNativeWidgets(formatSnapshotToWidgetProps(snapshot));
+  }
+}
+
 export async function clearWidgetSnapshot(): Promise<void> {
   try {
     await AsyncStorage.removeItem(WIDGET_SNAPSHOT_KEY);
   } catch {
     // Non-fatal
   }
+  updateNativeWidgets(EMPTY_WIDGET_PROPS);
 }

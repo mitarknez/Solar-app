@@ -15,6 +15,7 @@ import {
   saveSession,
 } from '@/storage/secureAuth';
 import { clearWidgetSnapshot } from '@/storage/widgetSnapshot';
+import { unregisterSolarWidgetBackgroundTask } from '@/widgets/backgroundRefresh';
 import type { AuthCredentials, AuthSession } from '@/types/solar';
 
 interface AuthContextValue {
@@ -182,7 +183,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await Promise.all([clearAuthStorage(), clearWidgetSnapshot()]);
+    await Promise.all([
+      clearAuthStorage(),
+      clearWidgetSnapshot(),
+      unregisterSolarWidgetBackgroundTask(),
+    ]);
     setCredentials(null);
     setSession(null);
     if (envCredentials) {
