@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -25,7 +32,16 @@ interface ChartProps {
 export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
   const { t } = useTranslation();
   const { palette, resolvedLanguage } = usePreferences();
+  const { width: windowWidth } = useWindowDimensions();
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
+
+  const handleChartLayout = (event: LayoutChangeEvent) => {
+    const nextWidth = Math.round(event.nativeEvent.layout.width);
+    if (nextWidth > 0 && nextWidth !== measuredWidth) {
+      setMeasuredWidth(nextWidth);
+    }
+  };
 
   if (points.length === 0) {
     return (
@@ -39,13 +55,13 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
     );
   }
 
-  const width = 320;
+  const width = measuredWidth ?? Math.max(280, Math.round(windowWidth - 64));
   const height = 190;
   const padLeft = 36;
-  const padRight = 12;
+  const padRight = 16;
   const padTop = 16;
   const padBottom = 28;
-  const plotW = width - padLeft - padRight;
+  const plotW = Math.max(1, width - padLeft - padRight);
   const plotH = height - padTop - padBottom;
 
   const maxVal = Math.max(
@@ -76,7 +92,9 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
   const loadLinePath = hasLoad ? buildPath('load') : '';
 
   const selected = selectedIndex !== null ? points[selectedIndex] : null;
-  const labelStride = points.length <= 7 ? 1 : Math.max(1, Math.ceil(points.length / 6));
+  const maxLabels = Math.max(6, Math.floor(plotW / 52));
+  const labelStride =
+    points.length <= maxLabels ? 1 : Math.max(1, Math.ceil(points.length / maxLabels));
 
   return (
     <View style={styles.wrapper}>
@@ -124,7 +142,8 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
         )}
       </View>
 
-      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+      <View style={styles.chartBox} onLayout={handleChartLayout}>
+        <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         <Defs>
           <LinearGradient id="pvGrad" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0%" stopColor={palette.solar} stopOpacity={0.35} />
@@ -200,8 +219,8 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
           points.map((p, i) => {
             const slot = plotW / points.length;
             const barWidth = hasLoad
-              ? Math.max(4, Math.min(14, slot * 0.36))
-              : Math.max(6, Math.min(22, slot * 0.6));
+              ? Math.max(4, Math.min(24, slot * 0.36))
+              : Math.max(6, Math.min(36, slot * 0.6));
             const centerX = getX(i);
             const pvH = (Math.max(0, p.pv) / maxVal) * plotH;
             const loadH = (Math.max(0, p.load) / maxVal) * plotH;
@@ -254,17 +273,23 @@ export function EnergyChart({ points, mode, unitLabel }: ChartProps) {
             </SvgText>
           );
         })}
-      </Svg>
+        </Svg>
 
-      {/* Transparent interactive touch strips for easy point selection */}
-      <View style={styles.touchOverlay} pointerEvents="box-none">
-        {points.map((p, i) => (
-          <Pressable
-            key={`hit-${p.label}-${i}`}
-            style={styles.touchColumn}
-            onPress={() => setSelectedIndex(selectedIndex === i ? null : i)}
-          />
-        ))}
+        {/* Transparent interactive touch strips for easy point selection */}
+        <View
+          style={[
+            styles.touchOverlay,
+            { left: padLeft, right: padRight, top: padTop, bottom: padBottom },
+          ]}
+          pointerEvents="box-none">
+          {points.map((p, i) => (
+            <Pressable
+              key={`hit-${p.label}-${i}`}
+              style={styles.touchColumn}
+              onPress={() => setSelectedIndex(selectedIndex === i ? null : i)}
+            />
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -392,12 +417,12 @@ const styles = StyleSheet.create({
   tooltipHint: {
     fontSize: 12,
   },
+  chartBox: {
+    position: 'relative',
+    width: '100%',
+  },
   touchOverlay: {
     position: 'absolute',
-    left: 34,
-    right: 10,
-    bottom: 20,
-    height: 160,
     flexDirection: 'row',
   },
   touchColumn: {
