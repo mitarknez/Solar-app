@@ -1,5 +1,7 @@
 # Solar Monitor
 
+![Solar Monitor](store/google-play/feature-graphic-1024x500.png)
+
 A cross-platform React Native (Expo) mobile application for monitoring Sungrow solar power plants via the **iSolarCloud OpenAPI**, with support for **iOS**, **Android**, **English**, and **Serbian (Latin script)**.
 
 ## Features
