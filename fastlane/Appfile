@@ -1,0 +1,5 @@
+# Google Play service-account key, shared with Klimerko and PhotosMetadata (same
+# Play developer account). Keep it outside the repo (never commit it).
+json_key_file(ENV["SOLAR_PLAY_JSON_KEY"] || File.expand_path("~/.config/photosmetadata/play-service-account.json"))
+package_name("io.github.mitarknez.solar")
+app_identifier("io.github.mitarknez.solar")

@@ -9,11 +9,17 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "io.github.mitarknez.solar",
+      "buildNumber": "1",
+      "appleTeamId": "TW68ZA4M6A",
+      "config": {
+        "usesNonExemptEncryption": false
+      },
       "supportsTablet": true,
       "icon": "./assets/expo.icon"
     },
     "android": {
       "package": "io.github.mitarknez.solar",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#0F172A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -40,6 +46,7 @@
       "expo-secure-store",
       "expo-notifications",
       "./plugins/withSolarWidgetTimeline",
+      "./plugins/withAndroidReleaseSigning",
       [
         "expo-widgets",
         {
