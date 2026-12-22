@@ -52,7 +52,11 @@ export function useActivePlant(): PlantSummary | undefined {
   return plants.find((p) => p.id === session?.selectedPlantId) ?? plants[0];
 }
 
-export function usePlantRealtime() {
+export interface UsePlantRealtimeOptions {
+  refetchIntervalMs?: number | false;
+}
+
+export function usePlantRealtime(options?: UsePlantRealtimeOptions) {
   const { session, isAuthenticated, withAutoRefresh } = useAuth();
   const { resolvedLanguage, themeSetting, powerUnit } = usePreferences();
   const activePlant = useActivePlant();
@@ -62,7 +66,7 @@ export function usePlantRealtime() {
   const query = useQuery<PlantRealtimeData>({
     queryKey: ['plant-realtime', activePlant?.id, session?.mode, demoBattery],
     enabled: isAuthenticated && Boolean(activePlant),
-    refetchInterval: FIVE_MINUTES_MS,
+    refetchInterval: options?.refetchIntervalMs ?? FIVE_MINUTES_MS,
     staleTime: 60 * 1000,
     queryFn: async () => {
       if (isDemo) {

@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -35,11 +36,42 @@ function getDeviceIcon(kind: DeviceKind): keyof typeof Ionicons.glyphMap {
   }
 }
 
+const HOME_REFRESH_INTERVAL_MS = 5_000;
+
 export default function DashboardScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const { palette, resolvedLanguage, powerUnit } = usePreferences();
-  const { data, isLoading, isRefetching, error, refetch } = usePlantRealtime();
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [isAppActive, setIsAppActive] = useState(() => AppState.currentState === 'active');
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => setIsScreenFocused(false);
+    }, [])
+  );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const { data, isLoading, error, refetch } = usePlantRealtime({
+    refetchIntervalMs: isScreenFocused && isAppActive ? HOME_REFRESH_INTERVAL_MS : false,
+  });
+
+  const handleManualRefresh = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [refetch]);
 
   const statusColor = (status: PlantStatus) => {
     switch (status) {
@@ -160,8 +192,8 @@ export default function DashboardScreen() {
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching}
-            onRefresh={() => void refetch()}
+            refreshing={manualRefreshing}
+            onRefresh={() => void handleManualRefresh()}
             tintColor={palette.primary}
           />
         }>
