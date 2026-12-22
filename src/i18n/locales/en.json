@@ -161,7 +161,13 @@
     "widgetsRefreshNow": "Refresh widget now",
     "widgetsRefreshing": "Refreshing widget...",
     "widgetsRefreshed": "Widget data has been updated.",
-    "widgetsRefreshFailed": "Failed to refresh widget data."
+    "widgetsRefreshFailed": "Failed to refresh widget data.",
+    "widgetsLastSync": "Last refreshed",
+    "widgetsNeverSynced": "Not synced yet",
+    "widgetsSourceWidgetKit": "WidgetKit (background)",
+    "widgetsSourceBackground": "Background",
+    "widgetsSourceApp": "App",
+    "widgetsSyncError": "Background refresh error: {{error}}"
   },
   "login": {
     "title": "Connect iSolarCloud",

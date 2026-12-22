@@ -39,6 +39,7 @@
       "expo-localization",
       "expo-secure-store",
       "expo-notifications",
+      "./plugins/withSolarWidgetTimeline",
       [
         "expo-widgets",
         {

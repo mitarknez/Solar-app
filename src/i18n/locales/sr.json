@@ -161,7 +161,13 @@
     "widgetsRefreshNow": "Osveži widget sada",
     "widgetsRefreshing": "Osvežavanje widgeta...",
     "widgetsRefreshed": "Podaci na widgetu su uspešno ažurirani.",
-    "widgetsRefreshFailed": "Nije uspelo osvežavanje widgeta."
+    "widgetsRefreshFailed": "Nije uspelo osvežavanje widgeta.",
+    "widgetsLastSync": "Poslednje osvežavanje",
+    "widgetsNeverSynced": "Još nije osveženo",
+    "widgetsSourceWidgetKit": "WidgetKit (pozadina)",
+    "widgetsSourceBackground": "Pozadina",
+    "widgetsSourceApp": "Aplikacija",
+    "widgetsSyncError": "Greška pri pozadinskom osvežavanju: {{error}}"
   },
   "login": {
     "title": "Poveži iSolarCloud",

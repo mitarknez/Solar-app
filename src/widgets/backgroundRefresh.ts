@@ -13,6 +13,11 @@ import {
 } from '@/api/isolarcloud';
 import { envCredentials } from '@/config/env';
 import { resolveLanguage } from '@/i18n';
+import {
+  recordWidgetSyncStatus,
+  syncIosWidgetConfig,
+  type WidgetSyncSource,
+} from '@/storage/iosWidgetBridge';
 import { loadCredentials, loadSession, saveSession } from '@/storage/secureAuth';
 import { persistWidgetSnapshot } from '@/storage/widgetSnapshot';
 import type {
@@ -78,10 +83,32 @@ async function runWithTokenRefresh<T>(
 }
 
 /**
+ * Syncs current auth credentials, session, and display preferences into the
+ * shared iOS App Group container so the native WidgetKit TimelineProvider can
+ * refresh directly every ~15 minutes even when the app is terminated.
+ */
+export async function syncSharedWidgetAuthConfig(): Promise<void> {
+  const [prefs, session, storedCreds] = await Promise.all([
+    loadWidgetPrefs(),
+    loadSession(),
+    loadCredentials(),
+  ]);
+  const creds = storedCreds ?? envCredentials;
+  if (!session || !creds) return;
+  await syncIosWidgetConfig({
+    credentials: creds,
+    session,
+    ...prefs,
+  });
+}
+
+/**
  * Fetches fresh solar telemetry directly from iSolarCloud (or Demo provider)
  * and pushes the updated snapshot to iOS & Android home screen widgets.
  */
-export async function refreshSolarWidgetFromApi(): Promise<boolean> {
+export async function refreshSolarWidgetFromApi(
+  source: WidgetSyncSource = 'app'
+): Promise<boolean> {
   const prefs = await loadWidgetPrefs();
   let session = await loadSession();
   const creds = (await loadCredentials()) ?? envCredentials;
@@ -95,9 +122,13 @@ export async function refreshSolarWidgetFromApi(): Promise<boolean> {
     return false;
   }
 
+  if (creds) {
+    await syncIosWidgetConfig({ credentials: creds, session, ...prefs });
+  }
+
   if (session.mode === 'demo') {
     const realtime = getDemoRealtime(Boolean(session.demoIncludeBattery));
-    await persistWidgetSnapshot(realtime, prefs);
+    await persistWidgetSnapshot(realtime, prefs, source);
     return true;
   }
 
@@ -118,22 +149,39 @@ export async function refreshSolarWidgetFromApi(): Promise<boolean> {
   const plant =
     plants.find((p) => p.id === activeSession.selectedPlantId) ?? plants[0];
 
-  const { result: realtime } = await runWithTokenRefresh(creds, activeSession, (s) =>
-    fetchPlantRealtime(creds, s, plant)
+  const { result: realtime, session: finalSession } = await runWithTokenRefresh(
+    creds,
+    activeSession,
+    (s) => fetchPlantRealtime(creds, s, plant)
   );
 
-  await persistWidgetSnapshot(realtime, prefs);
+  await syncIosWidgetConfig({ credentials: creds, session: finalSession, ...prefs });
+  await persistWidgetSnapshot(realtime, prefs, source);
   return true;
 }
 
 if (Platform.OS !== 'web') {
   TaskManager.defineTask(SOLAR_WIDGET_REFRESH_TASK, async () => {
     try {
-      const ok = await refreshSolarWidgetFromApi();
+      const ok = await refreshSolarWidgetFromApi('background');
+      if (!ok) {
+        await recordWidgetSyncStatus({
+          updatedAt: new Date().toISOString(),
+          source: 'background',
+          ok: false,
+          error: 'No active session or plant',
+        });
+      }
       return ok
         ? BackgroundTask.BackgroundTaskResult.Success
         : BackgroundTask.BackgroundTaskResult.Failed;
-    } catch {
+    } catch (err) {
+      await recordWidgetSyncStatus({
+        updatedAt: new Date().toISOString(),
+        source: 'background',
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return BackgroundTask.BackgroundTaskResult.Failed;
     }
   });

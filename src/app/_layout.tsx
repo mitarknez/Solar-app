@@ -10,7 +10,10 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { PreferencesProvider, usePreferences } from '@/context/PreferencesContext';
 import '@/i18n';
 import { syncNativeWidgetsFromStorage } from '@/storage/widgetSnapshot';
-import { registerSolarWidgetBackgroundTask } from '@/widgets/backgroundRefresh';
+import {
+  registerSolarWidgetBackgroundTask,
+  syncSharedWidgetAuthConfig,
+} from '@/widgets/backgroundRefresh';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -42,6 +45,7 @@ function RootNavigator() {
 
   useEffect(() => {
     if (!isReady || !isAuthenticated) return;
+    void syncSharedWidgetAuthConfig();
     void syncNativeWidgetsFromStorage();
     void registerSolarWidgetBackgroundTask();
   }, [isReady, isAuthenticated]);

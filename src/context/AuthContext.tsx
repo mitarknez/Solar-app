@@ -15,7 +15,10 @@ import {
   saveSession,
 } from '@/storage/secureAuth';
 import { clearWidgetSnapshot } from '@/storage/widgetSnapshot';
-import { unregisterSolarWidgetBackgroundTask } from '@/widgets/backgroundRefresh';
+import {
+  syncSharedWidgetAuthConfig,
+  unregisterSolarWidgetBackgroundTask,
+} from '@/widgets/backgroundRefresh';
 import type { AuthCredentials, AuthSession } from '@/types/solar';
 
 interface AuthContextValue {
@@ -106,6 +109,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loginWithEnv]);
 
   const retryEnvLogin = useCallback(() => loginWithEnv(session), [loginWithEnv, session]);
+
+  useEffect(() => {
+    if (!credentials || !session) return;
+    void syncSharedWidgetAuthConfig();
+  }, [credentials, session]);
 
   const loginOpenApi = useCallback(async (creds: AuthCredentials) => {
     const newSession = await loginWithOpenApiV1(creds);

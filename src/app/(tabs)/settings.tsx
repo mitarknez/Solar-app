@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import { useActivePlant, usePlants } from '@/hooks/useSolarData';
+import { formatDateTime, formatTimeShort } from '@/i18n';
+import { loadWidgetSyncStatus, type WidgetSyncStatus } from '@/storage/iosWidgetBridge';
 import type { LanguageSetting, PowerUnitSetting, ThemeSetting } from '@/types/solar';
 import { refreshSolarWidgetFromApi } from '@/widgets/backgroundRefresh';
 
@@ -25,6 +27,7 @@ export default function SettingsScreen() {
   const {
     palette,
     languageSetting,
+    resolvedLanguage,
     themeSetting,
     powerUnit,
     alarmNotificationsEnabled,
@@ -38,21 +41,56 @@ export default function SettingsScreen() {
   const { data: plants } = usePlants();
   const activePlant = useActivePlant();
   const [refreshingWidget, setRefreshingWidget] = React.useState(false);
+  const [widgetSyncStatus, setWidgetSyncStatus] = React.useState<WidgetSyncStatus | null>(null);
+
+  const reloadWidgetSyncStatus = useCallback(async () => {
+    const status = await loadWidgetSyncStatus();
+    setWidgetSyncStatus(status);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void reloadWidgetSyncStatus();
+    }, [reloadWidgetSyncStatus])
+  );
 
   const handleRefreshWidget = async () => {
     setRefreshingWidget(true);
     try {
-      const ok = await refreshSolarWidgetFromApi();
+      const ok = await refreshSolarWidgetFromApi('app');
+      await reloadWidgetSyncStatus();
       Alert.alert(
         t('settings.widgetsSection'),
         ok ? t('settings.widgetsRefreshed') : t('settings.widgetsRefreshFailed')
       );
     } catch {
+      await reloadWidgetSyncStatus();
       Alert.alert(t('settings.widgetsSection'), t('settings.widgetsRefreshFailed'));
     } finally {
       setRefreshingWidget(false);
     }
   };
+
+  const widgetSyncLabel = React.useMemo(() => {
+    if (!widgetSyncStatus) return t('settings.widgetsNeverSynced');
+    const date = new Date(widgetSyncStatus.updatedAt);
+    const now = new Date();
+    const isSameDay =
+      !Number.isNaN(date.getTime()) &&
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    const timeStr = isSameDay
+      ? formatTimeShort(widgetSyncStatus.updatedAt, resolvedLanguage)
+      : formatDateTime(widgetSyncStatus.updatedAt, resolvedLanguage);
+    const sourceLabel =
+      widgetSyncStatus.source === 'widgetkit'
+        ? t('settings.widgetsSourceWidgetKit')
+        : widgetSyncStatus.source === 'background'
+          ? t('settings.widgetsSourceBackground')
+          : t('settings.widgetsSourceApp');
+    return `${timeStr} · ${sourceLabel}`;
+  }, [widgetSyncStatus, resolvedLanguage, t]);
 
   const handleToggleNotifications = async (next: boolean) => {
     const ok = await setAlarmNotificationsEnabled(next);
@@ -309,6 +347,18 @@ export default function SettingsScreen() {
               {t('settings.widgetsPrepared')}
             </Text>
           </View>
+          <View style={[styles.divider, { backgroundColor: palette.border }]} />
+          <View style={styles.infoRow}>
+            <Text style={[styles.infoKey, { color: palette.textSecondary }]}>
+              {t('settings.widgetsLastSync')}
+            </Text>
+            <Text style={[styles.infoVal, { color: palette.text }]}>{widgetSyncLabel}</Text>
+          </View>
+          {widgetSyncStatus && !widgetSyncStatus.ok && widgetSyncStatus.error ? (
+            <Text style={[styles.itemDesc, { color: palette.danger }]}>
+              {t('settings.widgetsSyncError', { error: widgetSyncStatus.error })}
+            </Text>
+          ) : null}
           <View style={[styles.divider, { backgroundColor: palette.border }]} />
           <Pressable
             onPress={handleRefreshWidget}

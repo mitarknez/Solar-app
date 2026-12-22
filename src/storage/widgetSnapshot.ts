@@ -1,5 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import {
+  clearIosWidgetConfig,
+  recordWidgetSyncStatus,
+  updateIosWidgetConfigPrefs,
+  type WidgetSyncSource,
+} from '@/storage/iosWidgetBridge';
 import type {
   PlantRealtimeData,
   PowerUnitSetting,
@@ -22,7 +28,8 @@ export async function persistWidgetSnapshot(
     language: ResolvedLanguage;
     theme: ThemeSetting;
     powerUnit: PowerUnitSetting;
-  }
+  },
+  source: WidgetSyncSource = 'app'
 ): Promise<WidgetSnapshot> {
   const snapshot: WidgetSnapshot = {
     version: 1,
@@ -54,6 +61,14 @@ export async function persistWidgetSnapshot(
 
   updateNativeWidgets(formatSnapshotToWidgetProps(snapshot));
 
+  await recordWidgetSyncStatus({
+    updatedAt: realtime.updatedAt,
+    source,
+    ok: true,
+    error: null,
+    nextRefreshAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+  });
+
   return snapshot;
 }
 
@@ -73,6 +88,7 @@ export async function updateWidgetPreferences(prefs: {
       powerUnit: prefs.powerUnit,
     };
     await AsyncStorage.setItem(WIDGET_SNAPSHOT_KEY, JSON.stringify(updated));
+    await updateIosWidgetConfigPrefs(prefs);
     updateNativeWidgets(formatSnapshotToWidgetProps(updated));
   } catch {
     // Non-fatal
@@ -102,5 +118,6 @@ export async function clearWidgetSnapshot(): Promise<void> {
   } catch {
     // Non-fatal
   }
+  await clearIosWidgetConfig();
   updateNativeWidgets(EMPTY_WIDGET_PROPS);
 }
