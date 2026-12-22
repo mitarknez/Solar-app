@@ -102,5 +102,14 @@ Solar Monitor is an independent third-party client and is not affiliated with, e
 
 ## Store Assets Checklist (Google Play Console)
 - **App icon:** `store/google-play/icon-512.png` (512 × 512 px, 32-bit RGBA PNG, ~250 KB — limit 1024 KB)
+- **Feature graphic:** `store/google-play/feature-graphic-1024x500.png` (1024 × 500 px, 24-bit RGB PNG without alpha, ~176 KB — limit 15 MB)
+- **Phone screenshots (1080 × 1920 px, 9:16 PNG, framed):**
+  1. `store/google-play/screenshots/01-tok-energije.png` — Tok energije uživo (tamna tema)
+  2. `store/google-play/screenshots/02-baterija.png` — Stanje baterije i autonomija
+  3. `store/google-play/screenshots/03-dnevna-statistika.png` — Dnevna kriva snage i samopotrošnja
+  4. `store/google-play/screenshots/04-godisnja-statistika.png` — Godišnja statistika i neto zarada
+  5. `store/google-play/screenshots/05-alarmi.png` — Alarmi i istorija događaja
+  6. `store/google-play/screenshots/06-svetla-i-tamna-tema.png` — Svetla tema (Pregled)
+- **Raw UI-only phone screenshots (1000 × 1920 px PNG):** `store/google-play/screenshots/raw/`
 - **Suggested Category:** Tools (or House & Home)
 - **Tags (up to 5):** Utilities, Energy, Smart Home, Monitoring, Tools
