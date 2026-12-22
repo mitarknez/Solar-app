@@ -82,7 +82,7 @@ private enum SolarAppGroupStore {
 
   static var groupIdentifier: String {
     (Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String)
-      ?? "group.com.personal.solarapp.widgets"
+      ?? "group.io.github.mitarknez.solar.widgets"
   }
 
   static var widgetsDirectoryURL: URL? {

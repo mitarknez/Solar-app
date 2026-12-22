@@ -8,12 +8,12 @@
     "scheme": "solarapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.personal.solarapp",
+      "bundleIdentifier": "io.github.mitarknez.solar",
       "supportsTablet": true,
       "icon": "./assets/expo.icon"
     },
     "android": {
-      "package": "com.personal.solarapp",
+      "package": "io.github.mitarknez.solar",
       "adaptiveIcon": {
         "backgroundColor": "#0F172A",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -44,7 +44,7 @@
         "expo-widgets",
         {
           "enableAndroid": true,
-          "groupIdentifier": "group.com.personal.solarapp.widgets",
+          "groupIdentifier": "group.io.github.mitarknez.solar.widgets",
           "widgets": [
             {
               "name": "SolarWidget",
